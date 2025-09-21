@@ -2,11 +2,12 @@ const express = require("express");
 const authRouter = express.Router();
 const userRouter = express.Router();
 const {
-    onboardUser, authenticateToken, updateProfile, getProfile, changePassword, resetPassword, forgotPassword, logout, login, register
+    handleOAuth, onboardUser, authenticateToken, updateProfile, getProfile, changePassword, resetPassword, forgotPassword, logout, login, register
 } = require("../controllers/auth-controller");
 
 authRouter.post("/register", register);
 authRouter.post("/login", login);
+authRouter.post("/oauth", handleOAuth);
 authRouter.post("/logout", logout); 
 authRouter.post("/forgot-password", forgotPassword);
 authRouter.post("/reset-password", resetPassword);

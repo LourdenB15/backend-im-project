@@ -29,9 +29,11 @@ const createTables = async () => {
       last_name VARCHAR(100),
       age INT,
       email VARCHAR(100) UNIQUE NOT NULL,
-      password VARCHAR(100) NOT NULL,
+      password VARCHAR(100),
       onboarding_complete BOOLEAN DEFAULT FALSE,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      provider VARCHAR(50),
+      provider_account_id VARCHAR(255)
     )
     `;
 

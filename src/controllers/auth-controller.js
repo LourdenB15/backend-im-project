@@ -5,6 +5,65 @@ const { db } = require("../config/db");
 const JWT_SECRET = process.env.JWT_SECRET;
 const { findUserByEmail, createUser } = require("../models/auth-model");
 const jwt = require("jsonwebtoken");
+const generateUUID = require("../utils/generateUUID.js");
+
+const handleOAuth = async (req, res) => {
+    const { email, name, provider, providerAccountId } = req.body;
+
+    if (!email || !provider || !providerAccountId) {
+        return res.status(400).json({ message: "Email, provider, and provider account ID are required." });
+    }
+
+    try {
+        // Check if user already exists from this provider
+        let user = await db.query('SELECT * FROM users WHERE provider = ? AND provider_account_id = ?', [provider, providerAccountId]);
+
+        if (user.length === 0) {
+            // If not, check if the email is already in use by a password-based account
+            const existingEmailUser = await findUserByEmail(email);
+            if (existingEmailUser && existingEmailUser.password) {
+                 return res.status(409).json({ message: "This email is already registered. Please sign in with your password." });
+            }
+
+            // Create a new user for the OAuth sign-in
+            const id = generateUUID();
+            const [firstName, ...lastNameParts] = name ? name.split(' ') : ["", ""];
+            const lastName = lastNameParts.join(' ');
+            
+            await db.query(
+                'INSERT INTO users(id, email, first_name, last_name, provider, provider_account_id) VALUES (?, ?, ?, ?, ?, ?)',
+                [id, email, firstName, lastName || null, provider, providerAccountId]
+            );
+            
+            // Refetch the user to get all fields
+            user = await db.query('SELECT * FROM users WHERE id = ?', [id]);
+        }
+        
+        const finalUser = user[0];
+
+        // Create JWT and send it back
+        const payload = { id: finalUser.id, email: finalUser.email };
+        const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
+
+        res.cookie("token", token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "strict",
+            maxAge: 3600000 // 1 hour
+        });
+
+        res.status(200).json({
+            message: "OAuth login successful.",
+            token: token,
+            onboarding_complete: finalUser.onboarding_complete
+        });
+
+    } catch (error) {
+        console.error("OAuth Error:", error);
+        res.status(500).json({ message: "Server error during OAuth process." });
+    }
+};
+
 
 const register = async (req, res) => {
   const { email, password, first_name, last_name } = req.body;
@@ -51,6 +110,13 @@ const login = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials." });
     }
 
+    if (user.provider) {
+        return res.status(403).json({ message: `This account is associated with ${user.provider}. Please use OAuth to sign in.` });
+    }
+
+    if (!user.password) {
+        return res.status(401).json({ message: "Invalid credentials." });
+    }
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
@@ -226,12 +292,27 @@ const updateProfile = async (req, res) => {
 };
 
 const authenticateToken = (req, res, next) => {
-  const token = req.cookies.token;
+  // const token = req.cookies.token;
+  let token;
 
-  if (token == null) return res.sendStatus(401); // if there isn't any token
+  const authHeader = req.headers['authorization'];
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.split(' ')[1];
+  }
+  if (!token) {
+    token = req.cookies.token;
+  }
+  if (token == null) {
+    return res.sendStatus(401); // if there isn't any token
+  }
+  // if (token == null) return res.sendStatus(401); // if there isn't any token
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.sendStatus(403);
+    if (err) {
+      console.error("JWT Verification Error:", err);
+      return res.sendStatus(403);
+    }
+    // if (err) return res.sendStatus(403);
     req.user = user;
     next();
   });
@@ -262,5 +343,5 @@ const onboardUser = async (req, res) => {
 };
 
 module.exports = {
-   onboardUser, authenticateToken, updateProfile, getProfile, changePassword, resetPassword, forgotPassword, logout, login, register
+   handleOAuth, onboardUser, authenticateToken, updateProfile, getProfile, changePassword, resetPassword, forgotPassword, logout, login, register
 };
