@@ -8,11 +8,11 @@ const jwt = require("jsonwebtoken");
 const generateUUID = require("../utils/generateUUID.js");
 
 const handleOAuth = async (req, res) => {
-    const { email, name, provider, providerAccountId } = req.body;
+  const { email, name, provider, providerAccountId } = req.body;
 
     if (!email || !provider || !providerAccountId) {
         return res.status(400).json({ message: "Email, provider, and provider account ID are required." });
-    }
+  }
 
     try {
         // Check if user already exists from this provider
@@ -23,7 +23,7 @@ const handleOAuth = async (req, res) => {
             const existingEmailUser = await findUserByEmail(email);
             if (existingEmailUser && existingEmailUser.password) {
                  return res.status(409).json({ message: "This email is already registered. Please sign in with your password." });
-            }
+          }
 
             // Create a new user for the OAuth sign-in
             const id = generateUUID();
